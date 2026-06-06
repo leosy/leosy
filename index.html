@@ -1,0 +1,637 @@
+import React, { useState, useMemo } from 'react';
+import { RefreshCw, Calculator, DollarSign, AlertCircle, TrendingDown, LayoutGrid, Edit3, Key, Database, Rocket, Trash2, Download } from 'lucide-react';
+
+const FUTU_INITIAL_DATA = [
+  { id: 1, sector: '代工壟斷', ticker: 'TSM', beta: 1.37, targetPct: 18, high52w: 422, actualShares: 100, costPrice: 337, currentPrice: 440 },
+  { id: 2, sector: '晶片現金牛', ticker: 'AVGO', beta: 1.59, targetPct: 18, high52w: 442, actualShares: 52, costPrice: 334, currentPrice: 488 },
+  { id: 3, sector: '互聯龍頭', ticker: 'MRVL', beta: 2.16, targetPct: 15, high52w: 192, actualShares: 180, costPrice: 86, currentPrice: 306 },
+  { id: 4, sector: '網絡新王', ticker: 'ANET', beta: 1.5, targetPct: 10, high52w: 180, actualShares: 257, costPrice: 134, currentPrice: 177 },
+  { id: 5, sector: '電力基建', ticker: 'GEV', beta: 1.81, targetPct: 10, high52w: 1182, actualShares: 11, costPrice: 963, currentPrice: 967 },
+  { id: 6, sector: '算力之王', ticker: 'NVDA', beta: 2.08, targetPct: 10, high52w: 237, actualShares: 131, costPrice: 193, currentPrice: 216 },
+  { id: 7, sector: '光通訊龍頭', ticker: 'LITE', beta: 1.65, targetPct: 6, high52w: 1086, actualShares: 29, costPrice: 649, currentPrice: 939 },
+  { id: 8, sector: 'HBM記憶體', ticker: 'MU', beta: 1.74, targetPct: 5, high52w: 819, actualShares: 24, costPrice: 323, currentPrice: 1073 },
+  { id: 9, sector: '機房基建', ticker: 'VRT', beta: 1.9, targetPct: 4, high52w: 380, actualShares: 34, costPrice: 354, currentPrice: 334 },
+  { id: 10, sector: '軟體地主', ticker: 'GOOGL', beta: 1.26, targetPct: 4, high52w: 409, actualShares: 29, costPrice: 304, currentPrice: 360 },
+];
+
+const WEBULL_INITIAL_DATA = [
+  { id: 1, sector: '太空基建', ticker: 'RKLB', beta: 2.05, targetPct: 20, high52w: 138, actualShares: 317, costPrice: 75, currentPrice: 115 },
+  { id: 2, sector: '衛星通訊', ticker: 'ASTS', beta: 2.08, targetPct: 15, high52w: 130, actualShares: 240, costPrice: 82, currentPrice: 109 },
+  { id: 3, sector: '量子計算', ticker: 'IONQ', beta: 2.70, targetPct: 10, high52w: 85, actualShares: 350, costPrice: 33, currentPrice: 68 },
+  { id: 4, sector: '分散式能源', ticker: 'BE', beta: 2.08, targetPct: 10, high52w: 310, actualShares: 50, costPrice: 299, currentPrice: 286 },
+  { id: 5, sector: '光通訊', ticker: 'IREN', beta: 2.00, targetPct: 8, high52w: 77, actualShares: 31, costPrice: 63, currentPrice: 66 },
+  { id: 6, sector: '連接新星', ticker: 'ALAB', beta: 2.51, targetPct: 8, high52w: 263, actualShares: 67, costPrice: 133, currentPrice: 360 },
+  { id: 7, sector: 'AI雲黑馬', ticker: 'NBIS', beta: 2.18, targetPct: 8, high52w: 234, actualShares: 84, costPrice: 90, currentPrice: 250 },
+  { id: 8, sector: '光模組彩票', ticker: 'COHR', beta: 2.59, targetPct: 8, high52w: 413, actualShares: 30, costPrice: 252, currentPrice: 416 },
+  { id: 9, sector: '先進核能', ticker: 'OKLO', beta: 2.76, targetPct: 8, high52w: 82, actualShares: 111, costPrice: 72, currentPrice: 66 },
+  { id: 10, sector: '太空數據', ticker: 'PL', beta: 2.14, targetPct: 5, high52w: 46, actualShares: 168, costPrice: 30, currentPrice: 43 },
+];
+
+const PORTFOLIO_META = {
+  futu: { name: 'FUTU 核心 AI/算力半導體與基建', icon: Database, theme: 'blue' },
+  webull: { name: 'WeBull 高彈性前沿科技', icon: Rocket, theme: 'orange' }
+};
+
+const STORAGE_KEY = 'portfolioStrategyData_v1';
+
+export default function App() {
+  const [portfolios, setPortfolios] = useState(() => {
+    if (typeof window === 'undefined') return [];
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length === 2) return parsed;
+      }
+    } catch (e) { console.warn('Failed to load localStorage', e); }
+    
+    return [
+      {
+        id: 'futu',
+        totalHkd: 2516000,
+        exchangeRate: 7.84,
+        t1Pct: 60, t2Pct: 20, t3Pct: 20,
+        spyDrop2: 10, spyDrop3: 20,
+        stocks: FUTU_INITIAL_DATA
+      },
+      {
+        id: 'webull',
+        totalHkd: 1509963,
+        exchangeRate: 7.84,
+        t1Pct: 60, t2Pct: 20, t3Pct: 20,
+        spyDrop2: 10, spyDrop3: 20,
+        stocks: WEBULL_INITIAL_DATA
+      }
+    ];
+  });
+  
+  const [activeTabId, setActiveTabId] = useState('futu');
+  
+  // 預設 Finnhub + 預填 API Key
+  const [apiSource, setApiSource] = useState('finnhub');
+  const [apiKey, setApiKey] = useState('d8i6ac1r01qm63ba6mm0d8i6ac1r01qm63ba6mmg');
+  
+  const [isUpdating, setIsUpdating] = useState(false);
+  const [updateError, setUpdateError] = useState(null);
+
+  useMemo(() => {
+    if (typeof window !== 'undefined' && portfolios.length > 0) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(portfolios));
+    }
+  }, [portfolios]);
+
+  const pIndex = portfolios.findIndex(p => p.id === activeTabId);
+  const activePortfolio = portfolios[pIndex];
+
+  if (!activePortfolio) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center text-slate-500">
+        投資組合載入異常，請重新整理頁面
+      </div>
+    );
+  }
+
+  const updateActivePortfolio = (field, value) => {
+    const updated = [...portfolios];
+    updated[pIndex] = { ...updated[pIndex], [field]: value };
+    setPortfolios(updated);
+  };
+
+  const handleStockChange = (id, field, value) => {
+    const numericFields = ['beta', 'targetPct', 'high52w', 'actualShares', 'costPrice', 'currentPrice'];
+    const processedValue = numericFields.includes(field)
+      ? (value === '' ? '' : Number(value))
+      : value;
+
+    const updatedStocks = activePortfolio.stocks.map(s =>
+      s.id === id ? { ...s, [field]: processedValue } : s
+    );
+    updateActivePortfolio('stocks', updatedStocks);
+  };
+
+  const addRow = () => {
+    const newId = activePortfolio.stocks.length > 0 ? Math.max(...activePortfolio.stocks.map(s => s.id)) + 1 : 1;
+    const newStock = { id: newId, sector: '新板塊', ticker: 'TICKER', beta: 1, targetPct: 0, high52w: 100, actualShares: 0, costPrice: 100, currentPrice: 100 };
+    updateActivePortfolio('stocks', [...activePortfolio.stocks, newStock]);
+  };
+
+  const removeRow = (id) => {
+    if (!confirm('確定要刪除此標的？')) return;
+    updateActivePortfolio('stocks', activePortfolio.stocks.filter(s => s.id !== id));
+  };
+
+  const fetchPrices = async () => {
+    if ((apiSource === 'finnhub' || apiSource === 'alphavantage') && !apiKey.trim()) {
+      setUpdateError(`使用 ${apiSource} 必須輸入 API Key`);
+      return;
+    }
+
+    setIsUpdating(true);
+    setUpdateError(null);
+    let successCount = 0;
+    let failDetails = [];
+    const validStocks = activePortfolio.stocks.filter(s => s.ticker && s.ticker !== 'TICKER');
+    
+    const updatedStocks = await Promise.all(activePortfolio.stocks.map(async (stock) => {
+      if (!stock.ticker || stock.ticker === 'TICKER') return stock;
+      
+      try {
+        let price = null;
+
+        if (apiSource === 'yahoo') {
+          const proxyUrl = 'https://api.allorigins.win/raw?url=';
+          const targetUrl = encodeURIComponent(`https://query1.finance.yahoo.com/v8/finance/chart/${stock.ticker}?interval=1d&range=1d`);
+          const response = await fetch(proxyUrl + targetUrl);
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          const data = await response.json();
+          price = data.chart?.result?.[0]?.meta?.regularMarketPrice;
+        
+        } else if (apiSource === 'finnhub') {
+          const response = await fetch(`https://finnhub.io/api/v1/quote?symbol=${stock.ticker}&token=${apiKey.trim()}`);
+          if (!response.ok) throw new Error(`Finnhub HTTP error! status: ${response.status}`);
+          const data = await response.json();
+          price = data.c;
+          if (price === 0) price = null;
+        
+        } else if (apiSource === 'alphavantage') {
+          const response = await fetch(`https://www.alphavantage.co/query?function=GLOBAL_QUOTE&symbol=${stock.ticker}&apikey=${apiKey.trim()}`);
+          if (!response.ok) throw new Error(`Alpha Vantage HTTP error!`);
+          const data = await response.json();
+          if (data.Note) throw new Error('API 頻率限制已達上限');
+          price = data['Global Quote'] ? Number(data['Global Quote']['05. price']) : null;
+        }
+
+        if (price && !isNaN(price) && price > 0) {
+          successCount++;
+          return { ...stock, currentPrice: price };
+        }
+        throw new Error(price === 0 ? 'API 返回價格為 0' : '未能提取有效價格');
+        
+      } catch (error) {
+        failDetails.push(`${stock.ticker}: ${error.message}`);
+        return stock;
+      }
+    }));
+
+    updateActivePortfolio('stocks', updatedStocks);
+    setIsUpdating(false);
+    
+    if (successCount < validStocks.length) {
+      const failedTickers = failDetails.join(' | ');
+      setUpdateError(
+        `更新失敗 ${validStocks.length - successCount}/${validStocks.length}。` +
+        (apiSource === 'yahoo' ? 'Yahoo Proxy 可能暫時被封，建議轉用 Finnhub。' : '') +
+        `詳情: ${failedTickers.slice(0, 200)}...`
+      );
+    }
+  };
+
+  const exportCSV = () => {
+    const totalUsd = activePortfolio.totalHkd / activePortfolio.exchangeRate;
+    
+    const headers = [
+      '板塊', '代號', 'Beta', '目標佔比(%)', '目標金額(USD)', '52週高位(USD)',
+      '第一注配置額(USD)', '第一注股價(USD)', '第一注股數',
+      '第二注配置額(USD)', '第二注跌幅價(USD)', '第二注股數',
+      '第三注配置額(USD)', '第三注跌幅價(USD)', '第三注股數',
+      'After T2股數', '總目標股數',
+      '實有股數', '平均成本(USD)', '總成本(USD)', '現價(USD)', '市值(USD)', '損益(%)',
+      '實際佔比(%)', '偏差(%)'
+    ];
+    
+    const rows = activePortfolio.stocks.map(s => {
+      const targetAmtUsd = totalUsd * (Number(s.targetPct || 0) / 100);
+      const amt1 = targetAmtUsd * (activePortfolio.t1Pct / 100);
+      const amt2 = targetAmtUsd * (activePortfolio.t2Pct / 100);
+      const amt3 = targetAmtUsd * (activePortfolio.t3Pct / 100);
+      const p1 = Number(s.high52w || 0);
+      const p2 = p1 > 0 ? p1 * (1 - ((activePortfolio.spyDrop2 / 100) * Number(s.beta || 0))) : 0;
+      const p3 = p1 > 0 ? p1 * (1 - ((activePortfolio.spyDrop3 / 100) * Number(s.beta || 0))) : 0;
+      const sh1 = p1 > 0 ? Math.round(amt1 / p1) : 0;
+      const sh2 = p2 > 0 ? Math.round(amt2 / p2) : 0;
+      const sh3 = p3 > 0 ? Math.round(amt3 / p3) : 0;
+      const actualCost = Number(s.actualShares || 0) * Number(s.costPrice || 0);
+      const actualValue = Number(s.actualShares || 0) * Number(s.currentPrice || 0);
+      const profitPct = actualCost > 0 ? ((actualValue - actualCost) / actualCost) : 0;
+      const actualWeight = totalActualValue > 0 ? (actualValue / totalActualValue) : 0;
+      const deviation = (actualWeight * 100) - Number(s.targetPct || 0);
+      
+      return [
+        s.sector, s.ticker, s.beta, s.targetPct, targetAmtUsd.toFixed(2), s.high52w,
+        amt1.toFixed(2), p1.toFixed(2), sh1,
+        amt2.toFixed(2), p2.toFixed(2), sh2,
+        amt3.toFixed(2), p3.toFixed(2), sh3,
+        sh1 + sh2, sh1 + sh2 + sh3,
+        s.actualShares, s.costPrice, actualCost.toFixed(2), s.currentPrice, actualValue.toFixed(2), (profitPct * 100).toFixed(2),
+        (actualWeight * 100).toFixed(2), deviation.toFixed(2)
+      ].join(',');
+    });
+
+    const totalRow = [
+      'TOTAL', '', portfolioBeta, totalTargetPct, totalUsd.toFixed(2), '',
+      '', '', '', '', '', '', '', '', '', '', '',
+      '', '', totalActualCost.toFixed(2), '', totalActualValue.toFixed(2), (totalProfitPct * 100).toFixed(2),
+      '100', '0'
+    ].join(',');
+
+    const csvContent = [headers.join(','), ...rows, totalRow].join('\n');
+    const blob = new Blob(['\uFEFF' + csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${activePortfolio.id}_portfolio_${new Date().toISOString().slice(0,10)}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
+  const totalUsd = activePortfolio.totalHkd / activePortfolio.exchangeRate;
+  const totalTargetPct = useMemo(() => 
+    activePortfolio.stocks.reduce((sum, s) => sum + Number(s.targetPct || 0), 0), 
+  [activePortfolio.stocks]);
+  
+  const totalActualCost = useMemo(() => 
+    activePortfolio.stocks.reduce((sum, s) => sum + (Number(s.actualShares || 0) * Number(s.costPrice || 0)), 0), 
+  [activePortfolio.stocks]);
+  
+  const totalActualValue = useMemo(() => 
+    activePortfolio.stocks.reduce((sum, s) => sum + (Number(s.actualShares || 0) * Number(s.currentPrice || 0)), 0), 
+  [activePortfolio.stocks]);
+  
+  const totalProfit = totalActualValue - totalActualCost;
+  const totalProfitPct = totalActualCost > 0 ? (totalProfit / totalActualCost) : 0;
+  const remainingCash = totalUsd - totalActualCost;
+  const cashRatio = totalUsd > 0 ? remainingCash / totalUsd : 0;
+  
+  const portfolioBeta = useMemo(() => {
+    const totalWeight = activePortfolio.stocks.reduce((sum, s) => sum + Number(s.targetPct || 0), 0);
+    if (totalWeight === 0) return 0;
+    return activePortfolio.stocks.reduce((sum, s) => sum + (Number(s.beta || 0) * (Number(s.targetPct || 0) / totalWeight)), 0).toFixed(2);
+  }, [activePortfolio.stocks]);
+
+  const fmtUSD = (val) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(val || 0);
+  const fmtNum = (val) => new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 }).format(val || 0);
+  const fmtPct = (val) => new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 1 }).format(val || 0);
+
+  const isOrange = activePortfolio.id === 'webull';
+  const themeColors = isOrange
+    ? { text: 'text-orange-600', bg: 'bg-orange-600', hover: 'hover:bg-orange-700', light: 'bg-orange-50' }
+    : { text: 'text-blue-600', bg: 'bg-blue-600', hover: 'hover:bg-blue-700', light: 'bg-blue-50' };
+
+  const ActiveIcon = PORTFOLIO_META[activePortfolio.id]?.icon || Database;
+
+  const getDeviationStyle = (deviationPct) => {
+    const abs = Math.abs(deviationPct);
+    if (abs > 3) return 'text-red-600 font-bold';
+    if (abs > 1) return 'text-amber-600 font-medium';
+    return 'text-slate-500';
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-50 text-slate-900 font-sans p-4 md:p-8">
+      
+      <div className="max-w-full mx-auto mb-6 border-b border-slate-300 flex space-x-1 overflow-x-auto">
+        {portfolios.map(p => {
+          const Meta = PORTFOLIO_META[p.id];
+          const Icon = Meta?.icon || Database;
+          return (
+            <button
+              key={p.id}
+              onClick={() => setActiveTabId(p.id)}
+              className={`flex items-center gap-2 px-6 py-3 rounded-t-lg font-bold text-sm transition-colors whitespace-nowrap ${
+                activeTabId === p.id 
+                  ? `bg-white border-t border-l border-r border-slate-300 text-slate-800 shadow-[0_4px_0_white_inset] transform translate-y-[1px]` 
+                  : `bg-slate-200 text-slate-500 hover:bg-slate-300`
+              }`}
+            >
+              <Icon size={18} />
+              {Meta?.name || p.id}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="max-w-full mx-auto space-y-6">
+        
+        <div className="flex flex-col xl:flex-row justify-between items-start xl:items-end gap-4 border-b border-slate-300 pb-4">
+          <div>
+            <h1 className="text-2xl font-bold flex items-center gap-2 text-slate-800">
+              <LayoutGrid className={themeColors.text} />
+              {PORTFOLIO_META[activePortfolio.id]?.name || activePortfolio.id}
+            </h1>
+            <p className="text-sm text-slate-500 mt-1">基於 SPY 情境測試與 Beta 調整之分批策略</p>
+          </div>
+          
+          <div className="flex flex-wrap items-center gap-3 bg-white p-2 px-4 rounded-md border border-slate-200 shadow-sm">
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-semibold text-slate-500">第二層數據源:</span>
+              <select 
+                value={apiSource} 
+                onChange={(e) => setApiSource(e.target.value)}
+                className="text-sm border border-slate-300 rounded p-1.5 focus:border-blue-500 outline-none bg-slate-50"
+              >
+                <option value="finnhub">Finnhub API (實時 / 需Key)</option>
+                <option value="yahoo">Yahoo Finance (Proxy / 免Key)</option>
+                <option value="alphavantage">Alpha Vantage (延遲 / 需Key)</option>
+              </select>
+            </div>
+            
+            <div className="flex items-center gap-2">
+              <Key size={14} className="text-slate-400" />
+              <input 
+                type="password" 
+                placeholder="輸入您的 API Key" 
+                value={apiKey}
+                onChange={(e) => setApiKey(e.target.value)}
+                className="text-sm border border-slate-300 rounded p-1.5 w-40 focus:border-blue-500 outline-none"
+              />
+            </div>
+
+            <button 
+              onClick={fetchPrices}
+              disabled={isUpdating}
+              className={`flex items-center gap-2 ${themeColors.bg} ${themeColors.hover} text-white px-4 py-2 rounded-md shadow-sm transition-colors text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed`}
+            >
+              <RefreshCw size={16} className={isUpdating ? "animate-spin" : ""} />
+              {isUpdating ? "自動更新中..." : "一鍵更新報價"}
+            </button>
+          </div>
+        </div>
+
+        {updateError && (
+          <div className="bg-amber-50 text-amber-800 p-3 rounded-md text-sm flex items-center gap-2 border border-amber-200">
+            <AlertCircle size={16} />
+            {updateError}
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+          
+          <div className="bg-white p-4 rounded-lg shadow-sm border border-slate-200 space-y-3">
+            <h3 className="font-semibold text-slate-700 flex items-center gap-2 border-b pb-2"><DollarSign size={18}/> 總資金設定</h3>
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="block text-xs text-slate-500 mb-1">總金額 (HKD)</label>
+                <input type="number" value={activePortfolio.totalHkd} onChange={(e) => updateActivePortfolio('totalHkd', Number(e.target.value))} className="w-full border rounded p-1.5 text-sm bg-slate-50" />
+              </div>
+              <div>
+                <label className="block text-xs text-slate-500 mb-1">匯率 (USD/HKD)</label>
+                <input type="number" step="0.01" value={activePortfolio.exchangeRate} onChange={(e) => updateActivePortfolio('exchangeRate', Number(e.target.value))} className="w-full border rounded p-1.5 text-sm bg-slate-50" />
+              </div>
+            </div>
+            <div className="pt-2">
+              <div className="text-xs text-slate-500">可用資金 (USD)</div>
+              <div className={`text-lg font-bold ${themeColors.text}`}>{fmtUSD(totalUsd)}</div>
+            </div>
+          </div>
+
+          <div className="bg-white p-4 rounded-lg shadow-sm border border-slate-200 space-y-3 lg:col-span-2">
+            <h3 className="font-semibold text-slate-700 flex items-center gap-2 border-b pb-2"><Calculator size={18}/> 建倉節奏與大盤情境 (SPY)</h3>
+            <div className="grid grid-cols-3 gap-4">
+              <div className="space-y-2">
+                <div className="text-sm font-medium text-slate-700">第一注 (現在)</div>
+                <div>
+                  <label className="block text-xs text-slate-500 mb-1">資金佔比 (%)</label>
+                  <input type="number" value={activePortfolio.t1Pct} onChange={(e) => updateActivePortfolio('t1Pct', Number(e.target.value))} className="w-full border rounded p-1.5 text-sm bg-slate-50" />
+                </div>
+              </div>
+              <div className="space-y-2 bg-slate-50 p-2 rounded border border-slate-100 shadow-inner">
+                <div className="text-sm font-medium text-emerald-700">第二注 (飛刀)</div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-xs text-slate-500 mb-1">佔比 (%)</label>
+                    <input type="number" value={activePortfolio.t2Pct} onChange={(e) => updateActivePortfolio('t2Pct', Number(e.target.value))} className="w-full border bg-white rounded p-1.5 text-sm" />
+                  </div>
+                  <div>
+                    <label className="block text-xs text-slate-500 mb-1">SPY跌幅 (%)</label>
+                    <input type="number" value={activePortfolio.spyDrop2} onChange={(e) => updateActivePortfolio('spyDrop2', Number(e.target.value))} className="w-full border bg-white rounded p-1.5 text-sm" />
+                  </div>
+                </div>
+              </div>
+              <div className="space-y-2 bg-slate-50 p-2 rounded border border-slate-100 shadow-inner">
+                <div className="text-sm font-medium text-purple-700">第三注 (現金)</div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-xs text-slate-500 mb-1">佔比 (%)</label>
+                    <input type="number" value={activePortfolio.t3Pct} onChange={(e) => updateActivePortfolio('t3Pct', Number(e.target.value))} className="w-full border bg-white rounded p-1.5 text-sm" />
+                  </div>
+                  <div>
+                    <label className="block text-xs text-slate-500 mb-1">SPY跌幅 (%)</label>
+                    <input type="number" value={activePortfolio.spyDrop3} onChange={(e) => updateActivePortfolio('spyDrop3', Number(e.target.value))} className="w-full border bg-white rounded p-1.5 text-sm" />
+                  </div>
+                </div>
+              </div>
+            </div>
+            {(activePortfolio.t1Pct + activePortfolio.t2Pct + activePortfolio.t3Pct) !== 100 && (
+              <div className="text-xs text-red-500 mt-1">警告：注碼總和不等於 100% (當前: {activePortfolio.t1Pct + activePortfolio.t2Pct + activePortfolio.t3Pct}%)</div>
+            )}
+          </div>
+
+          <div className="bg-white p-4 rounded-lg shadow-sm border border-slate-200 flex flex-col justify-between">
+            <div>
+              <h3 className="font-semibold text-slate-700 flex items-center gap-2 border-b pb-2"><TrendingDown size={18}/> 持倉現狀核定</h3>
+              <div className="mt-3 grid grid-cols-3 gap-y-3">
+                <div>
+                  <div className="text-xs text-slate-500">目標總投入</div>
+                  <div className="font-medium">{totalTargetPct}%</div>
+                </div>
+                <div>
+                  <div className="text-xs text-slate-500">組合加權 Beta</div>
+                  <div className={`font-medium ${themeColors.text}`}>{portfolioBeta}</div>
+                </div>
+                <div>
+                  <div className="text-xs text-slate-500">現金比例</div>
+                  <div className={`font-medium ${cashRatio < 0 ? 'text-red-600' : ''}`}>{fmtPct(cashRatio)}</div>
+                </div>
+                <div>
+                  <div className="text-xs text-slate-500">總成本 (USD)</div>
+                  <div className="font-medium">{fmtUSD(totalActualCost)}</div>
+                </div>
+                <div>
+                  <div className="text-xs text-slate-500">總市值 (USD)</div>
+                  <div className="font-medium">{fmtUSD(totalActualValue)}</div>
+                </div>
+                <div>
+                  <div className="text-xs text-slate-500">剩餘現金 (USD)</div>
+                  <div className={`font-medium ${remainingCash < 0 ? 'text-red-600' : themeColors.text}`}>{fmtUSD(remainingCash)}</div>
+                </div>
+              </div>
+            </div>
+            <div className="mt-4 pt-3 border-t border-slate-100">
+              <div className="text-xs text-slate-500">未實現損益 (Profit)</div>
+              <div className={`text-xl font-bold ${totalProfit >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+                {totalProfit >= 0 ? '+' : ''}{fmtUSD(totalProfit)} ({fmtPct(totalProfitPct)})
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="bg-white rounded-lg shadow-sm border border-slate-200 overflow-x-auto">
+          <table className="w-full text-sm text-left whitespace-nowrap">
+            <thead className="bg-slate-800 text-slate-100 border-b border-slate-300">
+              <tr>
+                <th className="px-3 py-3 text-center border-r border-slate-600" colSpan="6">策略目標設定 (Editable)</th>
+                <th className="px-3 py-3 text-center bg-slate-700 border-r border-slate-600" colSpan="3">第一注 ({activePortfolio.t1Pct}%)</th>
+                <th className="px-3 py-3 text-center bg-emerald-900 border-r border-slate-600" colSpan="3">第二注 飛刀 (-{activePortfolio.spyDrop2}% SPY)</th>
+                <th className="px-3 py-3 text-center bg-purple-900 border-r border-slate-600" colSpan="3">第三注 現金 (-{activePortfolio.spyDrop3}% SPY)</th>
+                <th className="px-3 py-3 text-center border-r border-slate-600" colSpan="2">目標彙整</th>
+                <th className="px-3 py-3 text-center bg-slate-700" colSpan="8">實際持倉現況 (Editable)</th>
+              </tr>
+              <tr className="text-xs text-slate-300 border-b border-slate-600">
+                <th className="px-2 py-2">板塊</th>
+                <th className="px-2 py-2">代號</th>
+                <th className="px-2 py-2 text-right">Beta</th>
+                <th className="px-2 py-2 text-right">佔比(%)</th>
+                <th className="px-2 py-2 text-right">目標金額</th>
+                <th className="px-2 py-2 text-right border-r border-slate-600">52w高位</th>
+                
+                <th className="px-2 py-2 text-right bg-slate-700">配置額</th>
+                <th className="px-2 py-2 text-right bg-slate-700 text-yellow-400">股價</th>
+                <th className="px-2 py-2 text-right bg-slate-700 border-r border-slate-600">股數</th>
+
+                <th className="px-2 py-2 text-right bg-emerald-900">配置額</th>
+                <th className="px-2 py-2 text-right bg-emerald-900 text-yellow-400">跌幅價</th>
+                <th className="px-2 py-2 text-right bg-emerald-900 border-r border-slate-600">股數</th>
+
+                <th className="px-2 py-2 text-right bg-purple-900">配置額</th>
+                <th className="px-2 py-2 text-right bg-purple-900 text-yellow-400">跌幅價</th>
+                <th className="px-2 py-2 text-right bg-purple-900 border-r border-slate-600">股數</th>
+
+                <th className="px-2 py-2 text-right">After T2</th>
+                <th className="px-2 py-2 text-right border-r border-slate-600">總股數</th>
+
+                <th className="px-2 py-2 text-right bg-slate-700">實有股數</th>
+                <th className="px-2 py-2 text-right bg-slate-700">平均成本</th>
+                <th className="px-2 py-2 text-right bg-slate-700">總成本</th>
+                <th className="px-2 py-2 text-right bg-slate-700 text-blue-300">
+                  <span className="flex items-center gap-1 justify-end"><Edit3 size={12}/> 現價</span>
+                </th>
+                <th className="px-2 py-2 text-right bg-slate-700">損益(%)</th>
+                <th className="px-2 py-2 text-right bg-slate-700">實際佔比</th>
+                <th className="px-2 py-2 text-right bg-slate-700 text-yellow-300">偏差</th>
+                <th className="px-2 py-2 text-center bg-slate-700">刪除</th>
+              </tr>
+            </thead>
+            <tbody>
+              {activePortfolio.stocks.map((s) => {
+                const targetAmtUsd = totalUsd * (Number(s.targetPct || 0) / 100);
+                
+                const amt1 = targetAmtUsd * (activePortfolio.t1Pct / 100);
+                const amt2 = targetAmtUsd * (activePortfolio.t2Pct / 100);
+                const amt3 = targetAmtUsd * (activePortfolio.t3Pct / 100);
+
+                const p1 = Number(s.high52w || 0);
+                const p2 = p1 > 0 ? p1 * (1 - ((activePortfolio.spyDrop2 / 100) * Number(s.beta || 0))) : 0;
+                const p3 = p1 > 0 ? p1 * (1 - ((activePortfolio.spyDrop3 / 100) * Number(s.beta || 0))) : 0;
+
+                const sh1 = p1 > 0 ? Math.round(amt1 / p1) : 0;
+                const sh2 = p2 > 0 ? Math.round(amt2 / p2) : 0;
+                const sh3 = p3 > 0 ? Math.round(amt3 / p3) : 0;
+                
+                const totalTargetShares = sh1 + sh2 + sh3;
+                const afterT2Shares = sh1 + sh2;
+
+                const actualCost = Number(s.actualShares || 0) * Number(s.costPrice || 0);
+                const actualValue = Number(s.actualShares || 0) * Number(s.currentPrice || 0);
+                const profitPct = actualCost > 0 ? ((actualValue - actualCost) / actualCost) : 0;
+
+                const actualWeight = totalActualValue > 0 ? (actualValue / totalActualValue) : 0;
+                const deviation = (actualWeight * 100) - Number(s.targetPct || 0);
+                const deviationStyle = getDeviationStyle(deviation);
+
+                return (
+                  <tr key={s.id} className="border-b hover:bg-slate-100 transition-colors">
+                    <td className="px-2 py-1">
+                      <input className="w-24 bg-transparent border-b border-slate-300 focus:border-blue-500 outline-none p-1" value={s.sector} onChange={e => handleStockChange(s.id, 'sector', e.target.value)} />
+                    </td>
+                    <td className="px-2 py-1 font-bold text-slate-800">
+                      <input className="w-16 bg-transparent border-b border-slate-300 focus:border-blue-500 outline-none p-1 uppercase" value={s.ticker} onChange={e => handleStockChange(s.id, 'ticker', e.target.value.toUpperCase())} />
+                    </td>
+                    <td className="px-2 py-1 text-right">
+                      <input type="number" step="0.01" className={`w-16 bg-transparent border-b border-slate-300 focus:border-blue-500 outline-none p-1 text-right font-medium ${themeColors.text}`} value={s.beta} onChange={e => handleStockChange(s.id, 'beta', e.target.value)} />
+                    </td>
+                    <td className="px-2 py-1 text-right font-medium text-slate-700">
+                      <input type="number" className="w-12 bg-transparent border-b border-slate-300 focus:border-blue-500 outline-none p-1 text-right" value={s.targetPct} onChange={e => handleStockChange(s.id, 'targetPct', e.target.value)} />%
+                    </td>
+                    <td className="px-2 py-1 text-right text-slate-500">{fmtUSD(targetAmtUsd)}</td>
+                    <td className="px-2 py-1 text-right border-r border-slate-200">
+                      $<input type="number" className="w-16 bg-transparent border-b border-slate-300 focus:border-blue-500 outline-none p-1 text-right font-medium" value={s.high52w} onChange={e => handleStockChange(s.id, 'high52w', e.target.value)} />
+                    </td>
+
+                    <td className="px-2 py-1 text-right text-slate-500 bg-slate-50">{fmtUSD(amt1)}</td>
+                    <td className="px-2 py-1 text-right font-medium text-slate-700 bg-slate-50">${fmtNum(p1)}</td>
+                    <td className="px-2 py-1 text-right font-bold text-red-600 bg-slate-50 border-r border-slate-200">{fmtNum(sh1)}</td>
+
+                    <td className="px-2 py-1 text-right text-slate-500 bg-emerald-50">{fmtUSD(amt2)}</td>
+                    <td className="px-2 py-1 text-right font-medium text-emerald-700 bg-emerald-50">${fmtNum(p2)}</td>
+                    <td className="px-2 py-1 text-right font-bold text-red-600 bg-emerald-50 border-r border-slate-200">{fmtNum(sh2)}</td>
+
+                    <td className="px-2 py-1 text-right text-slate-500 bg-purple-50">{fmtUSD(amt3)}</td>
+                    <td className="px-2 py-1 text-right font-medium text-purple-700 bg-purple-50">${fmtNum(p3)}</td>
+                    <td className="px-2 py-1 text-right font-bold text-red-600 bg-purple-50 border-r border-slate-200">{fmtNum(sh3)}</td>
+
+                    <td className="px-2 py-1 text-right font-medium text-red-500">{fmtNum(afterT2Shares)}</td>
+                    <td className="px-2 py-1 text-right font-bold text-red-600 border-r border-slate-200">{fmtNum(totalTargetShares)}</td>
+
+                    <td className="px-2 py-1 text-right bg-blue-50/30">
+                      <input type="number" className={`w-16 bg-transparent border-b border-slate-300 focus:border-blue-500 outline-none p-1 text-right font-bold ${themeColors.text}`} value={s.actualShares} onChange={e => handleStockChange(s.id, 'actualShares', e.target.value)} />
+                    </td>
+                    <td className="px-2 py-1 text-right bg-blue-50/30">
+                      $<input type="number" className="w-16 bg-transparent border-b border-slate-300 focus:border-blue-500 outline-none p-1 text-right" value={s.costPrice} onChange={e => handleStockChange(s.id, 'costPrice', e.target.value)} />
+                    </td>
+                    <td className="px-2 py-1 text-right bg-blue-50/30 font-medium text-slate-600">{fmtUSD(actualCost)}</td>
+                    <td className="px-2 py-1 text-right bg-yellow-50">
+                      $<input type="number" step="0.01" className="w-16 bg-white border border-yellow-300 focus:border-blue-500 rounded p-1 text-right font-bold text-slate-800 shadow-sm" value={s.currentPrice} onChange={e => handleStockChange(s.id, 'currentPrice', e.target.value)} />
+                    </td>
+                    <td className={`px-2 py-1 text-right font-bold bg-blue-50/30 ${profitPct >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+                      {fmtPct(profitPct)}
+                    </td>
+                    <td className="px-2 py-1 text-right bg-blue-50/30 text-slate-600">
+                      {totalActualValue > 0 ? fmtPct(actualWeight) : '0%'}
+                    </td>
+                    <td className={`px-2 py-1 text-right font-bold bg-blue-50/30 ${deviationStyle}`}>
+                      {deviation > 0 ? '+' : ''}{deviation.toFixed(1)}%
+                    </td>
+                    <td className="px-2 py-1 text-center bg-blue-50/30">
+                      <button onClick={() => removeRow(s.id)} className="text-slate-400 hover:text-red-500 transition-colors p-1" title="刪除">
+                        <Trash2 size={14} />
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+            <tfoot className="bg-slate-100 font-bold text-slate-700 border-t-2 border-slate-300">
+              <tr>
+                <td colSpan="3" className="px-2 py-3 text-right">Total</td>
+                <td className={`px-2 py-3 text-right ${totalTargetPct !== 100 ? 'text-red-500' : ''}`}>{totalTargetPct}%</td>
+                <td className="px-2 py-3 text-right">{fmtUSD(totalUsd)}</td>
+                
+                <td colSpan="14" className="border-r border-slate-200"></td>
+                
+                <td className="px-2 py-3 text-right">{fmtUSD(totalActualCost)}</td>
+                <td className={`px-2 py-3 text-right ${themeColors.text}`}>{fmtUSD(totalActualValue)}</td>
+                <td className={`px-2 py-3 text-right ${totalProfitPct >= 0 ? 'text-green-600' : 'text-red-600'}`}>{fmtPct(totalProfitPct)}</td>
+                <td className="px-2 py-3 text-right">100%</td>
+                <td className="px-2 py-3 text-right">0%</td>
+                <td></td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+        
+        <div className="flex justify-start gap-3">
+          <button onClick={addRow} className="bg-slate-200 hover:bg-slate-300 text-slate-700 px-4 py-2 rounded-md text-sm font-medium transition-colors">
+            + 新增追蹤標的
+          </button>
+          <button onClick={exportCSV} className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-md text-sm font-medium transition-colors flex items-center gap-2">
+            <Download size={16} />
+            導出 CSV
+          </button>
+        </div>
+
+      </div>
+    </div>
+  );
+}
